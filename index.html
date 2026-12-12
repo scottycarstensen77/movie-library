@@ -164,6 +164,7 @@ details.rm{margin-top:8px}details.rm summary{cursor:pointer;color:var(--muted)}d
 .ddn{padding:12px;color:var(--muted);font-size:.9rem}
 .ddex{display:flex;flex-wrap:wrap;gap:6px;padding:6px 12px 10px}.ddex button{padding:3px 11px;border-radius:999px;font-size:.82rem}
 .ddrec{display:flex;align-items:center;gap:8px;padding:9px 12px;cursor:pointer;border-top:1px solid #1d2130}.ddrec:hover,.ddrec.act{background:#1f2540}.ddrec span.t{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ddrec button{padding:0 9px;border-radius:999px}
+.ddsubj{display:flex;align-items:center;gap:10px;padding:10px 12px;cursor:pointer;min-height:48px;border-top:1px solid #1d2130;background:linear-gradient(90deg,#241c3a,#1b1f30)}.ddsubj:hover,.ddsubj.act{background:#2b2350}.ddsubj>span:first-child{font-size:1.2rem}.ddsubj div{display:flex;flex-direction:column;gap:1px}.ddsubj .small{color:var(--muted)}
 /* search results view */
 .svh{border-color:#6a4a8c;background:linear-gradient(180deg,#1d1830,#171a23)}
 .svh .row{margin:5px 0}.svh h2{margin:0;font-size:1.1rem}
@@ -192,7 +193,7 @@ body.sv header.top,body.sv nav.tabs{display:none}
   <div class="gsin">
     <div class="gsbox">
       <span class="gsic" aria-hidden="true">🔎</span>
-      <input type="search" id="q" placeholder="Search movies &amp; shows, or try “movies like Sicario”" aria-label="Search movies and TV shows by title, director, creator or actor. Type “movies like …” to find similar titles." autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" inputmode="search" role="combobox" aria-expanded="false" aria-controls="gsdd" aria-autocomplete="list">
+      <input type="search" id="q" placeholder="Search titles, actors, or a subject like “war movies”" aria-label="Search movies and TV shows by title, director, creator, actor or subject (for example war movies, westerns, r-rated horror). Type “movies like …” to find similar titles." autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" inputmode="search" role="combobox" aria-expanded="false" aria-controls="gsdd" aria-autocomplete="list">
       <button class="gsx hidden" id="gsclear" type="button" aria-label="Clear search" title="Clear search (Esc)">✕</button>
     </div>
     <button class="gsgo btn-primary" id="gsgo" type="button">Search</button>
@@ -534,7 +535,7 @@ function cardHtml(m){
   <div class="cb"><h3 data-act="open">${esc(m.title)}</h3>
    <div class="sub">${m.show?showSub(m):`${m.year||"—"}${m.runtime?" · "+m.runtime+"m":""} · ${esc(m.mpaa.replace(/\s*\(.*$/,""))}<br>${esc(m.genres.slice(0,3).join(" · "))}${m.intl&&m.countries[0]?" · "+esc(m.countries[0]):""}`}</div>
    ${nl}${ll}<div class="prov">${provChips(m,3)}</div>${cardPlay(m)}
-   ${SV.active?`${SV.kind==="similar"&&m._why?`<div class="whysim" title="${esc(m._why)}">🔗 ${esc(m._why)}</div>`:""}<button class="fsim" data-act="sv-similar" data-id="${esc(m.id)}" aria-label="Find titles similar to ${esc(m.title)}">🔁 Find similar</button>`:""}
+   ${SV.active?`${(SV.kind==="similar"||SV.kind==="subject")&&m._why?`<div class="whysim" title="${esc(m._why)}">🔗 ${esc(m._why)}</div>`:""}<button class="fsim" data-act="sv-similar" data-id="${esc(m.id)}" aria-label="Find titles similar to ${esc(m.title)}">🔁 Find similar</button>`:""}
    <div class="qa">${RATINGS.map(x=>q("rate",x,ICON[x],r.rating===x,x)).join("")}${q("seen","","✓",r.watched,"Already watched")}${q("wl","","＋",r.watchlist,"Want to watch")}${q("ni","","🚫",r.not_interested,"Not interested")}</div>
   </div></article>`;}
 function renderGrid(){
@@ -841,7 +842,7 @@ function dataHtml(){
 
 /* ================= GLOBAL SEARCH (sticky bar: titles, people, "movies like X", "shows like X") ================= */
 const SVK="schmovie_recent_searches";                  /* UI-only (ratings stay in KEY) */
-const SV={active:false,kind:"search",src:null,want:null,scope:"movie",scopeFor:"",now:true,hideW:true,type:"all",nowS:false,alts:[],target:"",known:[],hidden:{now:0,ni:0,w:0},total:0,notFound:false};
+const SV={active:false,kind:"search",subj:null,typeAuto:false,src:null,want:null,scope:"movie",scopeFor:"",now:true,hideW:true,type:"all",nowS:false,alts:[],target:"",known:[],hidden:{now:0,ni:0,w:0},total:0,notFound:false};
 let RECENT=[];try{const r=JSON.parse(localStorage.getItem(SVK)||"[]");if(Array.isArray(r))RECENT=r.filter(x=>typeof x==="string").slice(0,8);}catch(e){}
 function saveRecent(t){t=String(t||"").trim();if(t.length<2)return;RECENT=[t].concat(RECENT.filter(x=>x.toLowerCase()!==t.toLowerCase())).slice(0,8);try{localStorage.setItem(SVK,JSON.stringify(RECENT));}catch(e){}}
 function dropRecent(t){RECENT=RECENT.filter(x=>x!==t);try{localStorage.setItem(SVK,JSON.stringify(RECENT));}catch(e){}}
@@ -871,6 +872,174 @@ function searchList(arr,text,titleOnly,now){
   return res.sort((a,b)=>b.r-a.r);}
 function searchLib(text,titleOnly){const key=sn(text)+"|"+(titleOnly?1:0);if(SC&&SC.key===key)return SC.res;ensureSearch();const res=searchList(SIDX,text,titleOnly,true);SC={key,res};return res;}
 function searchKnown(text){return searchList(ensureKnown(),text,true,false);}
+/*SUBJ-BEGIN*/
+/* ================= SUBJECT SEARCH ("war movies", "westerns", "r-rated horror", "80s action", "heist movies", "zombie shows") =================
+   parseSubject(text) turns a query made ONLY of subject words + filler/modifier words into {topics,type,dec,rate}; anything else (a title, a person, a typo) returns null and stays a normal search.
+   Each topic matches on the genre list and/or keywords found in the synopsis, the hand-written DNA tags and the title; genre hits rank first, then quality (IMDb, votes, streaming now, taste fit). */
+const SJ_TOPICS=[];const SJ_ALIAS=Object.create(null);
+function sjT(key,label,aliases,o){o=o||{};const t=Object.assign({key,label,mode:"k",wmin:2},o);
+  t.gs=t.g?new Set(t.g):null;t.gates=t.gate?new Set(t.gate):null;t.S=t.s?new RegExp("\\b(?:"+t.s+")\\b","gi"):null;t.W=t.w?new RegExp("\\b(?:"+t.w+")\\b","gi"):null;
+  SJ_TOPICS.push(t);aliases.split("|").forEach((a,i)=>{if(i>0&&/ (?:movies?|films?|shows?|series|flicks?)$/.test(a))return;   /* the mode word must stay a separate token so "war movies" / "war shows" can pick Movies vs Shows */
+    if(!(a in SJ_ALIAS))SJ_ALIAS[a]=t;if(i===0)t.q=a;});return t;}
+/* --- war & military --- */
+sjT("war","War",("war|warfare|military|combat|soldier|army|battle|battlefield|wartime|infantry|troops|trench|war film|war story|combat film|military combat|war genre|marines|marine corps"),{mode:"gk",g:["War"],wmin:3,
+  s:"world war (?:i|ii|1|2|one|two)|ww ?[12]|wwi{1,2}|second world war|first world war|nazis?|vietnam war|korean war|gulf war|battlefield|platoon|trenches|front[- ]?lines?|prisoners? of war|pows?|d-day|normandy|pearl harbor|stalingrad|iraq war|afghanistan war",
+  w:"war|civil war|soldiers?|army|military|troops?|combat|battles?|marines?|infantry|sergeant|regiment|squad|enemy lines|invasion|resistance fighters?|bombing|rifle|gunfire|commando|battalion|captain|lieutenant|frontline"});
+sjT("ww2","WWII",("ww2|wwii|ww ii|ww 2|world war 2|world war ii|world war two|second world war|ww two|world war 11|ww11"),{via:"war",
+  s:"world war (?:ii|2|two)|wwii|ww ?2|second world war|nazis?|third reich|d-day|normandy|pearl harbor|stalingrad|auschwitz|luftwaffe|wehrmacht|gestapo|\\bss\\b|blitz(?:krieg)?|1939|194[0-5]|hitler|holocaust|third reich|u-boats?",wmin:99});
+sjT("ww1","WWI",("ww1|wwi|ww i|ww 1|world war 1|world war i|world war one|first world war|great war|ww one"),{via:"war",
+  s:"world war (?:i|1|one)\\b|wwi\\b|ww ?1|first world war|great war|trench(?:es)? warfare|western front|191[4-8]|no man's land|the trenches|trenches",wmin:99});
+sjT("vietnam","Vietnam War",("vietnam war|vietnam|vietnam movies|vietnam era"),{via:"war",s:"vietnam|viet ?cong|saigon|khe sanh|hanoi|da nang|mekong|tet offensive|my lai|hamburger hill|nva\\b",wmin:99});
+sjT("korea","Korean War",("korean war|korea war|korean conflict"),{via:"war",s:"korean war|korea\\b|korean peninsula|38th parallel|pusan|inchon|chosin|pyongyang",wmin:99});
+sjT("modernwar","Iraq / Afghanistan War",("iraq war|iraq|afghanistan|afghanistan war|gulf war|modern warfare|war on terror|desert storm|modern war"),{via:"war",s:"iraq|iraqi|baghdad|fallujah|ramadi|mosul|afghanistan|kabul|taliban|helmand|kandahar|gulf war|desert storm|war on terror|insurgents?|al[- ]qaeda|green zone|kuwait|mogadishu|somalia|black hawk",wmin:99});
+sjT("civilwar","Civil War",("civil war|american civil war|confederate|union army"),{via:"war",s:"civil war|confederate|union army|union soldiers?|gettysburg|antebellum|yankee|lincoln|shiloh",wmin:99});
+sjT("coldwar","Cold War",("cold war|kgb|iron curtain|berlin wall|soviet|soviet union|cuban missile crisis"),{s:"cold war|kgb|iron curtain|berlin wall|soviet union|soviets?|stasi|cuban missile|east germany|east berlin|ussr|nuclear (?:arms|standoff)",wmin:99});
+sjT("sub","Submarine",("submarine|u boat|uboat|destroyer|naval|navy|naval combat|torpedo|submariner|submarine movies"),{s:"submarines?|u-boats?|torpedo(?:es)?|submariners?|periscope|destroyers?|aircraft carrier|battleship|naval|\\bnavy\\b|warship|depth charges?|sonar",wmin:2});
+sjT("sniper","Sniper",("sniper|sharpshooter|marksman"),{s:"snipers?|sharpshooters?|marksman|marksmen|sniper rifle|crosshairs"});
+sjT("spy","Spy",("spy|espionage|secret agent|cia|mi6|mi5|spies|spy thriller|undercover agent|double agent|intelligence agency|spycraft"),{s:"spy|spies|espionage|secret agents?|cia\\b|mi6|mi5|kgb|mossad|double agents?|intelligence (?:agency|agent|officer|service)|spymaster|undercover agent|covert operative|mole\\b|nsa\\b|fbi agent",w:"covert|operative|assassin|mission|classified|defector|agency"});
+/* --- genres (direct) --- */
+sjT("western","Western",("western|wild west|cowboy|cowboys|spaghetti western|neo western|oater|old west|western film|gunslinger|outlaw"),{mode:"gk",g:["Western"],wmin:3,s:"cowboys?|gunslingers?|wild west|old west|outlaws?|sheriffs?|saloon|stagecoach|frontier|posse|marshal|gunfighters?|cattle drive|ranchers?|homesteaders?|wagon train|bounty hunters?|apache|comanche|the west\\b",w:"territory|rancher|horseback|horses?|desert|gold rush|railroad|town|settlers?|revenge|frontier"});
+sjT("horror","Horror",("horror|scary|frightening|terrifying|spooky|creepy|chilling|horror film|fright|gore|gory|bloody horror|body horror"),{mode:"g",g:["Horror"]});
+sjT("slasher","Slasher",("slasher|slashers|masked killer|killer stalks|summer camp killer|slasher film"),{via:"horror",s:"slashers?|masked (?:killer|man|figure|stranger|murderer|maniac)|killing spree|summer camp|camp counselors?|machete|chainsaw|hockey mask|knife[- ]wielding|axe[- ]wielding|ghostface|michael myers|jason voorhees|freddy krueger|stalks? (?:and kills?|teens?|the)|(?:killer|maniac|murderer) (?:is )?(?:stalking|on the loose|picks? off)|picks? them off one by one|teenagers? (?:are|being) (?:murdered|killed|stalked)",wmin:99});
+sjT("zombie","Zombie",("zombie|zombies|undead|walking dead|zombie apocalypse|living dead|zombie outbreak"),{s:"zombies?|living dead|walking dead|flesh[- ]eating|reanimated|re-animated|rage virus|the infected|infected (?:humans|people|citizens)|virus (?:turns|outbreak)|dead (?:rise|come back)|risen dead",w:"undead|outbreak|virus|infected|apocalypse|infection|plague|quarantine|bitten"});
+sjT("vampire","Vampire",("vampire|vampires|dracula|nosferatu|bloodsucker|vampire film|blood sucker"),{s:"vampires?|dracula|nosferatu|bloodsuckers?|bloodlust|fangs|vampiric|undead"});
+sjT("supernatural","Supernatural",("supernatural|paranormal|ghost|ghosts|haunted|haunting|haunted house|demon|demons|possession|possessed|exorcism|occult|witch|witches|curse|cursed|poltergeist|demonic|ghost story|spirits|satanic|devil|paranormal activity"),{s:"supernatural|paranormal|ghosts?|haunted|haunting|haunts?|demons?|demonic|possessed|possession|exorcis[mt]s?|occult|witch(?:es|craft)?|cursed?|poltergeist|satan(?:ic)?|the devil|s[eé]ances?|evil spirits?|malevolent|spirits|ouija|ghostly|apparitions?|specters?|spectre",w:"evil|spirit|dark force|ancient evil|sinister|eerie|mysterious presence"});
+sjT("monster","Monster",("monster|monsters|creature|creature feature|kaiju|giant monster|monster movie|creatures"),{s:"monsters?|creatures?|kaiju|beasts?|mutants?|mutated|abomination|lurks|lurking|godzilla|cryptid|bigfoot|sasquatch|lycanthrope|werewol(?:f|ves)|man-eating|giant (?:spider|shark|snake|ape|crocodile|alligator|lizard|insects?)",w:"terrorizes|attack|hunts|killer|swamp|forest|deep sea|lake"});
+sjT("alien","Aliens",("aliens|alien invasion|extraterrestrial|extraterrestrials|ufo|ufos|flying saucer|first contact|alien movies|alien abduction"),{s:"aliens?|extraterrestrials?|ufos?|flying saucers?|first contact|alien invasion|abducted by|visitors from|spacecraft|mothership|invaders",w:"invasion|invade|abduct|mysterious object|other world|another planet"});
+sjT("scifi","Sci-Fi",("sci fi|scifi|science fiction|sci fi movies|sci fi films|futuristic|science fiction films"),{mode:"g",g:["Sci-Fi"]});
+sjT("space","Space",("space|outer space|astronaut|astronauts|spaceship|space travel|spacecraft|cosmos|space exploration|space opera|space station"),{s:"astronauts?|spaceships?|spacecraft|space station|outer space|starships?|space travel|space exploration|interstellar|cosmonauts?|nasa|orbit(?:ing)?|galaxy|galaxies|the moon|mars\\b|space (?:mission|crew|colony|marines)|alien planet|deep space|crew of the",w:"planet|crew|mission|stars?|universe|rocket|shuttle|cosmic|distant"});
+sjT("timetravel","Time travel",("time travel|time traveler|time traveller|time machine|time loop|time travelers|time travelling|time traveling|timeloop|groundhog day loop|time travel movies|temporal"),{s:"time[- ]travel(?:l?ing|l?ers?)?|time machines?|time loops?|travels? back in time|back in time|travel through time|through time|send(?:s|ing)? (?:him|her|them) back|timelines?|temporal|time warp|alternate timeline|relive the same day|repeating the same day|past and (?:the )?future|future self|to the past|to the future"});
+sjT("postapoc","Post-apocalyptic",("post apocalyptic|postapocalyptic|apocalypse|apocalyptic|dystopian|dystopia|wasteland|end of the world|post apocalypse|post apocalyptic movies|dystopian future|doomsday"),{s:"post-apocalyptic|apocalypse|apocalyptic|dystopi(?:a|an|c)|wasteland|end of the world|end of civilization|collapse of civilization|nuclear (?:war|fallout|winter|holocaust)|survivors? of|after the (?:fall|collapse|war|outbreak|apocalypse)|ravaged|world (?:has )?(?:collapsed|ended)|barren|devastated world|doomsday|ruins of",w:"survivors?|scavenge|ruined|bleak future|post-war|desolate|nuclear"});
+sjT("survival","Survival",("survival|survive|survivor|survivors|survival movies|survival thriller|survival horror|stranded|wilderness survival|castaway|lost at sea|man vs nature|wilderness|shipwreck|desert island|marooned"),{s:"survival|stranded|marooned|castaways?|shipwreck(?:ed)?|wilderness|plane crash(?:es|ed)?|crash(?:es|ed)? (?:in|into|on)|desert island|fight(?:s|ing)? (?:for|to) (?:his|her|their|its)? ?(?:own )?(?:survive|survival|life)|struggles? to survive|fights? to survive|must survive|lost at sea|trapped (?:in|on|inside|under|by)|snowbound|avalanche|lost in the (?:wilderness|jungle|desert|mountains|woods|arctic)|against the elements|stuck (?:in|on)|survive (?:in|the|against|on)|to survive|survivors?",w:"rescue|isolated|storm|mountain|jungle|desert|ocean|blizzard|crash|wild|elements|harsh|lost|alone"});
+sjT("heist","Heist",("heist|heists|robbery|bank robbery|bank robber|caper|heist movies|heist movie|jewel thief|safecracker|robbers|burglar|burglary|con artist|con men|con job|grift|grifters"),{s:"heists?|robberies|robbery|robbers?|burglars?|burglary|safe ?crack(?:er|ing)?|capers?|vault|bank job|bank robbery|master thieves?|thieves|jewel thieves?|diamond heist|art thief|pull(?:s|ing)? off|con artists?|con men|grifters?|scam(?:s|mers?)?|the perfect crime|crew of (?:thieves|criminals|experts)|casino (?:job|heist)",w:"vault|steal|stolen|casino|diamonds?|jewels?|bank|crew|plan|gold|loot|cash|bullion"});
+sjT("prison","Prison",("prison|jail|inmate|inmates|convict|convicts|prison break|prison movies|incarceration|penitentiary|behind bars|death row|prisoner|prisoners|prison escape|jailbreak|prison drama|prison film|imprisoned"),{s:"prisons?|jail(?:ed|house|break)?|inmates?|convicts?|penitentiary|incarcerat(?:ed|ion)|behind bars|death row|wardens?|cellmates?|prisoners?|imprisoned|maximum[- ]security|inside prison|prison (?:guards?|break|escape|riot)|gulag|lockup|sentenced to",w:"guards?|cell|escape|sentence|solitary|parole|released from"});
+sjT("crime","Crime",("crime|crime movies|crime film|crime story"),{mode:"g",g:["Crime"]});
+sjT("thriller","Thriller",("thriller|suspense|suspenseful|psychological thriller|thrilling|edge of your seat|nail biting|nailbiter"),{mode:"g",g:["Thriller"]});
+sjT("truecrime","True crime",("true crime|real crime|crime documentary|true crime documentary|crime docs|true crime doc|murder documentary"),{mode:"gk",ga:["Crime","Documentary"],gate:["Documentary"],s:"true crime|cold cases?|unsolved|murder investigation|serial killers?|forensic|disappearance|investigat(?:e|es|ion|ors?) (?:the )?(?:murder|killing|case|disappearance)|detectives?|convicted of|wrongful conviction|trial of|victims?|killer",wmin:99});
+sjT("serialkiller","Serial killer",("serial killer|serial killers|serial murder|serial murderer|murderer|psycho killer|psychopath|profiler|manhunt"),{s:"serial killers?|serial murder(?:s|ers?)?|serial slayer|profilers?|manhunt|psycho(?:path)?s?|sociopath|killing spree|zodiac|murderers?|a killer|the killer",w:"murders?|detective|victims?|investigat\\w+|homicide|dismembered"});
+sjT("mafia","Mafia / gangsters",("mafia|mob|gangster|gangsters|mobster|mobsters|organized crime|cosa nostra|crime family|mafia movies|mob movies|gangster movies|italian mafia|yakuza|triad|triads|crime boss|mob boss"),{s:"mafia|mob(?:ster)?s?|mob boss|gangsters?|organi[sz]ed crime|cosa nostra|crime famil(?:y|ies)|crime boss|the godfather|capo|consigliere|yakuza|triads?|the don\\b|made man|underworld|gang war|gangs?\\b|syndicate",w:"crime boss|racket|extort\\w*|protection|bosses|kingpin|turf"});
+sjT("cartel","Cartel / drug trade",("cartel|cartels|drug cartel|drug lord|narcos|narco|drug trafficking|drug dealer|drug dealers|drug war|drug trade"),{s:"cartels?|drug lords?|drug traffick\\w*|narcos?|drug dealers?|drug (?:trade|war|smuggl\\w*|empire|ring|money)|kingpin|cocaine|heroin|meth(?:amphetamine)?|fentanyl|dea\\b|pablo escobar|escobar|smuggl(?:er|ers|ing)",w:"drugs?|dealer|narcotics?|trafficking"});
+sjT("revenge","Revenge",("revenge|vengeance|avenge|vigilante|vigilantes|payback|retribution|revenge thriller|revenge movies|revenge story|vendetta|rampage|one man army|lone avenger|settle the score|take down"),{s:"reveng(?:e|es|ing)|vengeance|aveng(?:e|es|ing|er)|vigilantes?|retribution|payback|vendetta|settle(?:s)? (?:the|a) score|hunts? down|seeks? justice|rampage|kill(?:s|ing)? (?:those|the men) (?:who|responsible)|goes after|takes? (?:the law|justice) into (?:his|her|their) own hands|a one-man army|bloody quest",w:"justice|hunt|kills|killed|murdered|murder of|slain|brutally|retaliat\\w+"});
+sjT("cult","Cults",("cult|cults|cult leader|religious cult|sect|commune|brainwashing|brainwash|doomsday cult|cult horror"),{s:"cults?|cult leader|religious cult|sects?|communes?|brainwash(?:ed|ing)?|indoctrinat\\w+|charismatic leader|compound|cultists?|followers of|devotees?|pagan|ritual sacrifice|sacrific(?:e|es|ial)",w:"ritual|rituals|leader|followers|isolated|congregation|worship"});
+sjT("noir","Film noir",("film noir|noir|classic noir|hard boiled|femme fatale|hardboiled|noir movies|film noir classics"),{mode:"gk",g:["Film-Noir"],wmin:99,s:"film noir|femme fatale|hard-boiled|hardboiled|private (?:eye|detective)|shadowy|noir"});
+sjT("neonoir","Neo-noir",("neo noir|neonoir|neo noir movies|modern noir|neo noir thriller|tech noir|detective noir"),{gate:["Crime","Mystery","Thriller","Film-Noir","Drama"],g:["Film-Noir"],s:"neo-noir|noir|hard-boiled|femme fatale|private (?:eye|detective)|corrupt (?:cops?|detectives?|police|officials?)|moral(?:ly)? (?:ambiguity|ambiguous|gray|grey)|seedy|dark secrets?|underworld|crooked cop|bleak and violent",w:"detective|corrupt|murder|femme|conspiracy|city|noir|seedy|blackmail|affair",wmin:3});
+sjT("police","Cop / police",("cop|cops|police|detective|detectives|buddy cop|police procedural|police movies|cop movies|law enforcement|crime fighting|policeman|police officer|undercover cop"),{s:"cops?|police(?:man|woman|men)?|detectives?|homicide|law enforcement|police officers?|lapd|nypd|sergeant|patrol officer|cop partner|buddy cop|undercover (?:cop|police|detective)|narcotics unit|vice squad|fbi\\b|precinct",w:"investigat\\w+|crime|case|murder|badge|partner"});
+sjT("courtroom","Courtroom / legal",("courtroom|legal|legal thriller|lawyer|lawyers|attorney|courtroom drama|legal drama"),{s:"courtroom|lawyers?|attorneys?|trial|jury|prosecutor|defense (?:attorney|lawyer)|legal (?:battle|thriller|drama|system)|judges?|supreme court|public defender|district attorney|murder trial|wrongful(?:ly)? (?:convicted|accused)|litigation|lawsuit|sued|court case",w:"court|case|defend|accused|verdict|legal"});
+sjT("truestory","Based on a true story",("true story|true stories|based on a true story|true events|based on true events|real events|based on real events|based on a true story movies|inspired by true events|real life"),{s:"true story|based on (?:a )?true|true events|real[- ]life|actual events|inspired by (?:a )?true|based on (?:the )?real|real events|based on (?:the )?(?:book|memoir|life)|actual (?:case|story)|true account|real story|biographical"});
+sjT("martial","Martial arts",("martial arts|kung fu|karate|judo|taekwondo|wuxia|kung fu movies|martial arts movies|jiu jitsu|muay thai|shaolin|kickboxing|kung fu film|martial arts film|chop socky|ninja|ninjas|samurai"),{s:"martial arts?|kung[- ]fu|karate|taekwondo|judo|wuxia|jiu[- ]jitsu|muay thai|shaolin|kickbox\\w*|sensei|dojo|ninjas?|samurai|ronin|shogun|katana|bushido|fighting (?:tournament|champion|skills|style)|master (?:of|in) (?:kung|martial)|tournament|bruce lee|jackie chan|jet li|fist\\b",w:"fighter|fighters|fights|training|master|tournament|disciple|sword|swordsman"});
+sjT("anime","Anime",("anime|japanese animation|anime movies|anime shows|anime series|manga|japanese anime"),{mode:"g",ga:["Animation"],co:["Japan"]});
+sjT("animation","Animation",("animation|animated|cartoon|cartoons|animated movies|animated films|animated shows|animated series|cgi animated"),{mode:"g",g:["Animation"]});
+sjT("doc","Documentary",("documentary|documentaries|doc|docs|docuseries|docu series|documentary movies"),{mode:"g",g:["Documentary"]});
+sjT("standup","Stand-up comedy",("stand up|standup|stand up comedy|comedian|comedians|comedy special|stand up special|stand up comedian|comedy specials|live comedy|stand up comedy specials|standup comedy|stand up comedians|stand ups|standups"),{gate:["Comedy","Documentary","Talk-Show"],s:"stand[- ]?up(?: comed\\w+| special| routine)?|comedy specials?|comedians?|live comedy|stand-up|his act\\b|her act\\b|comic(?:'s)? set|live (?:show|special) (?:at|from|in)|one-man show|one-woman show|performs (?:live|his|her) (?:routine|set|act)|special filmed|taped (?:live|at)|live at|in concert",wmin:99});
+sjT("romcom","Rom-com",("rom com|romcom|romantic comedy|romantic comedies|rom coms|romcoms|rom com movies|rom coms movies|romantic comedy movies|chick flick"),{mode:"g",ga:["Romance","Comedy"]});
+sjT("romance","Romance",("romance|romantic|love story|love stories|romance movies|romance film"),{mode:"g",g:["Romance"]});
+sjT("comedy","Comedy",("comedy|comedies|funny|hilarious|comedy movies|laughs|comedy film"),{mode:"g",g:["Comedy"]});
+sjT("darkcomedy","Dark comedy",("dark comedy|black comedy|dark comedies|dark humor|dark humour|black comedies|darkly comic|satire|satirical|satires"),{gate:["Comedy"],s:"dark comed(?:y|ies)|black comed(?:y|ies)|darkly (?:comic|funny|humorous)|dark humou?r|satir(?:e|ical|es)|absurd(?:ist)?|macabre|morbid|deadpan|twisted|bizarre",w:"darkly|twisted|absurd|grim|deadpan|sardonic|irreverent"});
+sjT("drama","Drama",("drama|dramas|drama movies|drama film"),{mode:"g",g:["Drama"]});
+sjT("action","Action",("action|action movies|action film|actioner|action packed|shoot em up"),{mode:"g",g:["Action"]});
+sjT("adventure","Adventure",("adventure|adventure movies|swashbuckler|epic adventure"),{mode:"g",g:["Adventure"]});
+sjT("fantasy","Fantasy",("fantasy|fantasies|fantasy movies|high fantasy|sword and sorcery|fairy tale|fairytale|fairy tales|sorcery"),{mode:"g",g:["Fantasy"]});
+sjT("mystery","Mystery",("mystery|mysteries|whodunit|whodunnit|murder mystery|mystery movies|who dunnit"),{mode:"g",g:["Mystery"]});
+sjT("family","Family",("family|family movies|kids|children|childrens|kid friendly|family friendly|for kids|family film|family friendly movies"),{mode:"g",g:["Family"]});
+sjT("music","Music & musicals",("music|musical|musicals|rockumentary|music movies|jazz|hip hop"),{mode:"g",g:["Music","Musical"]});
+sjT("sport","Sports",("sport|sports|sports movies|underdog sports|sports film|sports docs"),{mode:"g",g:["Sport"]});
+sjT("boxing","Boxing",("boxing|boxer|boxers|boxing movies|prizefighter|prize fighter|boxing film|mma|mixed martial arts|cage fighting|ufc"),{s:"boxing|boxers?|prize ?fighters?|heavyweight (?:champion|title|bout)|middleweight|welterweight|the ring\\b|title (?:fight|bout)|mma|mixed martial arts|ufc|cage fight\\w*|knockout|pugilist|golden gloves|sparring",w:"fighter|fight|champion|trainer|bout|gym|corner|ring"});
+sjT("biography","Biography",("biography|biopic|biopics|biographical|biography movies|life story|biographies|bio pic|biographic"),{mode:"g",g:["Biography"]});
+sjT("history","History",("history|historical|period piece|period drama|history movies|historic|history film"),{mode:"g",g:["History"]});
+sjT("racing","Racing / cars",("racing|race car|street racing|car racing|formula 1|f1|nascar|drag racing|car chase|racecar|racers|grand prix|motorsport|racing movies|hot rod|muscle car"),{s:"racing|race ?cars?|street rac\\w+|grand prix|formula (?:1|one)|f1\\b|nascar|drag rac\\w+|racers?|hot rods?|muscle cars?|car chases?|le mans|indy(?:anapolis)? 500|rally|motorsports?|motorcycle gang|dirt track|drivers? (?:championship|title)|drag strip",w:"race|speed|driver|engine|cars?|track|wheelman|driving"});
+sjT("disaster","Disaster",("disaster|disasters|natural disaster|disaster movies|earthquake|tornado|volcano|tsunami|hurricane|asteroid|meteor|flood|apocalyptic disaster|catastrophe|disaster film|blizzard|wildfire|avalanche"),{s:"disasters?|earthquakes?|tornados?|tornadoes|volcano(?:es)?|tsunami|hurricanes?|asteroids?|meteors?|meteorites?|floods?|catastroph\\w+|wildfires?|avalanche|sinking|blizzard|eruption|extinction[- ]level|cataclysm\\w*|storm (?:of the century|surge)",w:"storm|collapse|trapped|evacuat\\w+|rescue|rising|destroy"});
+sjT("superhero","Superhero",("superhero|superheroes|super hero|comic book|comic book movies|marvel|superhero movies|super heroes|superpowers|super powers|caped crusader|mcu|comic book film"),{s:"superhero(?:es)?|super ?heroes?|comic[- ]?book|super[- ]?powers?|super[- ]powered|caped|marvel|dc comics|avengers|justice league|mutants?|x-men|vigilante hero|masked (?:hero|vigilante|crusader)|alter ego|powers? and abilities",w:"powers?|villain|hero|heroes|powered|mask|costume|supervillain"});
+sjT("dinosaur","Dinosaurs",("dinosaur|dinosaurs|jurassic|prehistoric|t rex|dinosaur movies|jurassic park|dino|dinos|cavemen|caveman"),{s:"dinosaurs?|jurassic|prehistoric|t[- ]?rex|tyrannosaurus|velociraptors?|raptors?|pterodactyl|cavem[ae]n|stone age|ice age|woolly mammoth|lost world|extinct (?:creatures?|species|animals?)"});
+sjT("shark","Sharks",("shark|sharks|shark movies|killer shark|great white|shark attack"),{s:"sharks?|great white|megalodon|jaws\\b|man-eating (?:shark|fish)|shark attack|shark[- ]infested|killer fish|killer whale"});
+sjT("pirate","Pirates",("pirate|pirates|pirate movies|buccaneer|buccaneers|high seas|swashbuckling|pirate film|privateer|treasure hunt"),{s:"pirates?|buccaneers?|high seas|swashbuckl\\w+|privateers?|treasure (?:hunt\\w*|map|island|chest)|caribbean|captain (?:hook|jack)|plunder|ships? of the line|sea voyage",w:"ship|treasure|sail|sea|crew|captain|ocean|voyage"});
+sjT("robot","Robots & AI",("robot|robots|ai|artificial intelligence|android|cyborg|robot movies|androids|cyborgs|sentient machines|a i|sentient ai|ai movies"),{s:"robots?|androids?|artificial intelligence|a\\.i\\.|cyborgs?|sentient (?:machines?|ai|computers?|robots?)|machines? (?:rise|uprising|take over)|the singularity|supercomputer|automaton|robotic|humanoid|self-aware|replicants?|a\\.i\\b|\\bai\\b|computer (?:program|system) (?:that|which)",w:"machine|computer|technology|algorithm|simulation|virtual"});
+sjT("medieval","Medieval",("medieval|knights|knight|dragons|dragon|medieval movies|middle ages|king arthur|viking|vikings|norse|medieval fantasy|knights templar"),{s:"medieval|knights?|king arthur|crusades?|crusaders?|dragons?|castles?|middle ages|sword(?:s|play|fight\\w*)?|swordsman|vikings?|norse|kingdom|royal court|camelot|templar|feudal|monarch|usurper|renaissance|dark ages|lancelot|excalibur|round table",w:"king|queen|throne|prince|princess|war|kingdom|battle|sword|royal|court|lord"});
+sjT("ancient","Ancient world",("ancient|ancient rome|gladiator|ancient greece|mythology|ancient egypt|pharaoh|sword and sandal|peplum|spartan|spartans"),{s:"ancient (?:rome|greece|egypt|world|times|city|civili[sz]ation)|roman (?:empire|republic|legion|army|soldier|senator|general|emperor)|gladiators?|legions?|caesar|spartans?|sparta|pharaohs?|greek (?:myth\\w*|gods?|hero)|mythology|myths?\\b|zeus|hercules|perseus|achilles|odysseus|trojan|troy\\b|athens|colosseum|nero|cleopatra|biblical|moses|jesus|pontius|imperial rome|emperor",w:"empire|emperor|legion|army|slave|gods|temple"});
+sjT("comingage","Coming of age",("coming of age|coming of age movies|teen|teens|teenager|teenagers|high school|teen movies|growing up|adolescence|coming of age film|teen films|high school movies|coming of age story"),{s:"coming[- ]of[- ]age|teen(?:s|agers?)?|high school|adolescen\\w+|growing up|prom\\b|college (?:freshman|student|life|campus)|graduation|first love|summer (?:of|before)|senior year|sophomore|freshman|puberty|awkward (?:teen|kid|boy|girl)|loses? (?:his|her) virginity|young (?:man|woman|girl|boy) (?:comes|learns|discovers)",w:"school|student|friends|youth|summer|young|classmates|first time|parents"});
+sjT("roadtrip","Road trip",("road trip|road movie|road movies|road trip movies|cross country|road trips|road film|on the road|buddy road trip|roadtrip"),{s:"road trips?|road movie|cross[- ]country|drives? (?:across|through|to)|journey (?:across|through|to)|on the road|travel(?:s|ing)? (?:across|through)|trek|hitchhik\\w+|motorcycle trip|van trip|rv trip|across (?:america|the country|the continent|europe)|back roads|highway",w:"road|journey|drive|trip|travel|van|car|ride|miles"});
+sjT("foundfootage","Found footage",("found footage|found footage horror|found footage movies|mockumentary|handheld horror|camcorder|pov horror|footage|shaky cam|found tape|recovered footage|mock documentary|mockumentaries"),{s:"found[- ]footage|footage|camcorders?|handheld camera|recovered (?:tapes?|footage|video)|video diary|vlogg\\w+|documentary crew|film crew (?:goes|disappears)|body cam\\w*|webcam|livestream|mockumentary|mock documentary|filmed (?:by|on)|surveillance (?:footage|tape|video)|vhs",w:"camera|tape|video|film crew|documentary|recording|filming|cctv"});
+sjT("christmas","Christmas",("christmas|holiday movies|christmas movies|xmas|santa|santa claus|holidays|christmas films|christmas eve|winter holiday|christmas specials"),{s:"christmas|santa(?: claus)?|xmas|holiday season|elves|north pole|reindeer|new year'?s eve|christmas eve|the holidays|noel|nativity|yuletide|snowman|krampus",w:"holiday|snow|winter|family gathering|gift|presents|festive"});
+sjT("halloween","Halloween",("halloween|halloween movies|trick or treat|halloween night|samhain|haunted halloween|halloween horror"),{s:"halloween|trick[- ]or[- ]treat\\w*|samhain|pumpkins?|jack[- ]o'?[- ]lantern|all hallows|october 31|halloween night|costume party",w:"costume|october|haunted|candy|masks?"});
+sjT("lgbt","LGBTQ+",("lgbt|lgbtq|lgbtq+|gay|lesbian|queer|transgender|gay movies|lgbtq movies|queer cinema|bisexual|lgbt movies|lgbtq films|gay cinema"),{s:"gay|lesbians?|lgbt\\w*|queer|transgender|trans (?:woman|man|teen|girl|boy)|bisexual|coming out|same-sex|homosexual\\w*|drag (?:queens?|kings?|race|show|performers?)|gender identity|pride parade|closeted|boyfriend (?:and|&) boyfriend|girlfriend (?:and|&) girlfriend|two men fall in love|two women fall in love",w:"identity|love|coming out|pride|relationship"});
+SJ_TOPICS.forEach(t=>{if(t.via)t.viaT=SJ_TOPICS.find(x=>x.key===t.via);});
+/* --- ratings, decades, mode words and filler --- */
+const SJ_RATE={"r rated":"r","rated r":"r","r rated movies":"r","rated r movies":"r","r rating":"r","mature":"r","adult":"r","adults only":"r","nc 17":"nc","nc 17 rated":"nc","tv ma":"tvma","tv ma rated":"tvma","rated tv ma":"tvma",
+  "pg 13":"pg13","pg13":"pg13","pg 13 rated":"pg13","rated pg 13":"pg13","pg13 rated":"pg13","rated pg13":"pg13","pg rated":"pg","rated pg":"pg","pg":"pg","g rated":"g","rated g":"g","tv 14":"tv14","tv 14 rated":"tv14","tv pg":"pg","tv y":"g","tv g":"g"};
+const SJ_RATE_LABEL={r:"R-rated",nc:"NC-17",tvma:"TV-MA",pg13:"PG-13",pg:"PG",g:"G-rated",tv14:"TV-14"};
+const SJ_RATE_RE={r:/^(?:R\b|NC-17|TV-MA)/,nc:/^NC-17/,tvma:/^TV-MA/,pg13:/^(?:PG-13|TV-14)/,pg:/^(?:PG\b(?!-13)|TV-PG)/,g:/^(?:G\b|TV-G|TV-Y)/,tv14:/^TV-14/};
+const SJ_DECADE_W={"fifties":1950,"sixties":1960,"seventies":1970,"eighties":1980,"nineties":1990,"noughties":2000,"aughts":2000,"twenty tens":2010,"the fifties":1950,"the sixties":1960,"the seventies":1970,"the eighties":1980,"the nineties":1990};
+const SJ_MOVIE=new Set(["movie","movies","film","films","flick","flicks","feature","features","cinema","motion picture","motion pictures","picture","pictures"]);
+const SJ_SHOW=new Set(["show","shows","tv","series","television","miniseries","mini series","tv show","tv shows","tv series","tv programs","tv program","sitcom","sitcoms","episodes","docuseries","web series"]);
+const SJ_NOISE=new Set(["best","good","top","great","greatest","favorite","favourite","favorites","favourites","dark","gritty","bleak","brutal","violent","classic","classics","popular","underrated","hidden","gems","gem","ultimate","some","a","an","the","of","about","with","from","in","on","for","me","my","to","watch","find","give","show me","and","or","plus","rated","highly","well","really","very","more","all","any","that","are","is","these","those","recommend","recommended","recommendations","new","like","type","kind","genre","genres","stuff","things","good ones","ones","cool","awesome","intense"]);
+function sjAlias(ng){if(SJ_ALIAS[ng])return SJ_ALIAS[ng];const i=ng.lastIndexOf(" "),h=i<0?"":ng.slice(0,i+1),l=i<0?ng:ng.slice(i+1);
+  if(l.length>3){if(/ies$/.test(l)&&SJ_ALIAS[h+l.slice(0,-3)+"y"])return SJ_ALIAS[h+l.slice(0,-3)+"y"];if(/es$/.test(l)&&SJ_ALIAS[h+l.slice(0,-2)])return SJ_ALIAS[h+l.slice(0,-2)];if(/s$/.test(l)&&SJ_ALIAS[h+l.slice(0,-1)])return SJ_ALIAS[h+l.slice(0,-1)];}
+  return null;}
+function sjDecade(tok){let m=/^(?:(?:19|20)(\d)|(\d))0s$/.exec(tok);if(!m)return null;if(m[1]!==undefined)return +(tok.slice(0,4));const d=+m[2];return d>=2?1900+d*10:2000+d*10;}
+function parseSubject(text){
+  const qn=sn(text);if(!qn)return null;const tk=qn.split(" ");if(tk.length>8)return null;
+  const topics=[],o={type:null,dec:null,rate:null};let i=0,used=0,mods=0;
+  while(i<tk.length){let hit=false;
+    for(let n=Math.min(4,tk.length-i);n>=1&&!hit;n--){const ng=tk.slice(i,i+n).join(" ");
+      if(SJ_RATE[ng]!==undefined){o.rate=SJ_RATE[ng];mods++;hit=true;}
+      else if(SJ_DECADE_W[ng]!==undefined){o.dec=SJ_DECADE_W[ng];mods++;hit=true;}
+      else if(n===1&&sjDecade(ng)!==null){o.dec=sjDecade(ng);mods++;hit=true;}
+      else{const t=sjAlias(ng);if(t){if(topics.indexOf(t)<0)topics.push(t);used++;hit=true;}
+        else if(SJ_MOVIE.has(ng)){o.type="movie";mods++;hit=true;}
+        else if(SJ_SHOW.has(ng)){o.type="show";mods++;hit=true;}
+        else if(SJ_NOISE.has(ng)){hit=true;}}
+      if(hit)i+=n;}
+    if(!hit)return null;}                                   /* an unknown word => this is a title / person / typo, not a subject */
+  if(!topics.length&&!((o.dec||o.rate)&&o.type))return null;
+  /* a topic that is only implied by a more specific one (war + vietnam war) collapses to the specific one */
+  const keys=topics.map(t=>t.key);const tp=topics.filter(t=>!topics.some(u=>u!==t&&u.via===t.key));
+  const pre=[o.dec?o.dec+"s":"",o.rate?SJ_RATE_LABEL[o.rate]:""].filter(Boolean).join(" ");
+  const lab=tp.map(t=>t.label).join(" + ");
+  const noun=o.type==="movie"?"movies":o.type==="show"?"TV shows":(tp.length?"":"titles");
+  const label=(pre?pre+" ":"")+lab+(lab&&noun?" ":"")+noun;
+  return{topics:tp,type:o.type,dec:o.dec,rate:o.rate,label:label.trim(),key:qn,all:keys,mods,ntok:tk.length};}
+/* a multi-word query that is exactly a real title ("The Rock", "Space Jam") stays a normal title search; a bare subject word ("war", "western") or one with a modifier ("war movies") is a subject */
+function subjectFor(text){const sj=parseSubject(text);if(!sj)return null;if(sj.mods===0&&sj.ntok>1){const ex=searchLib(text,true);if(ex.length&&ex[0].c>=1000)return null;}return sj;}
+/* --- matching --- */
+function sjHay(m){if(m._sh===undefined)m._sh=((m.syn||"")+" | "+(m.tags||[]).join(" | ")+" | "+(m.title||"")).toLowerCase();return m._sh;}
+function sjCount(re,s,out){if(!re)return 0;re.lastIndex=0;const f=s.match(re);if(!f)return 0;const seen=new Set();for(const x of f)seen.add(x.toLowerCase());if(out)seen.forEach(x=>{if(out.length<4)out.push(x);});return seen.size;}
+function sjTopic(t,m,why){
+  let G=false;
+  if(t.ga)G=t.ga.every(g=>m.genres.indexOf(g)>=0);else if(t.gs)G=m.genres.some(g=>t.gs.has(g));
+  if(G&&t.co&&!m.countries.some(c=>t.co.indexOf(c)>=0))G=false;
+  if(t.viaT&&!sjTopic(t.viaT,m,null))return 0;
+  const gateOK=!t.gates||m.genres.some(g=>t.gates.has(g));
+  let s=0,w=0,hits=why?[]:null;
+  if(gateOK&&(t.S||t.W)){const h=sjHay(m);s=sjCount(t.S,h,hits);if(t.W)w=sjCount(t.W,h,hits);}
+  let ok;
+  if(t.mode==="g")ok=G;
+  else if(t.mode==="gk")ok=G||s>=1||w>=t.wmin;
+  else ok=t.via&&!t.S?G:(s>=1||w>=t.wmin||(G&&w>=1));
+  if(!ok)return 0;
+  if(why){const bits=[];if(G)bits.push("Genre: "+(t.ga?t.ga.join(" + "):m.genres.filter(g=>t.gs&&t.gs.has(g)).join(", ")));if(hits&&hits.length)bits.push((G?"also mentions: ":"mentions: ")+hits.slice(0,3).join(", "));if(!G&&!bits.length)bits.push(t.label);why.push(bits.join(" · "));}
+  let tg=0;if(m.tags&&m.tags.length&&(t.S||t.W)){const tx=m.tags.join(" | ").toLowerCase();if(sjCount(t.S,tx)||sjCount(t.W,tx))tg=25;}
+  return G?200+Math.min(3,s)*3+tg:30+Math.min(3,s)*14+Math.min(3,w)*5+tg;}
+let SJC=null;
+function subjectResults(sj){
+  ensureSearch();if(SJC&&SJC.key===sj.key&&SJC.idx===SIDX)return SJC.res;
+  const res=[],ratRe=sj.rate?SJ_RATE_RE[sj.rate]:null;let P=null;try{P=prof();}catch(e){}
+  const pin=searchList(SIDX,sj.key,true,false).filter(x=>x.c>=1000);const pinned=new Set(pin.map(x=>x.m.id));
+  for(let i=0;i<SIDX.length;i++){const m=SIDX[i];
+    if(sj.dec&&m.dec!==sj.dec)continue;
+    if(ratRe&&!ratRe.test(String(m.mpaa||"")))continue;
+    let sc=0,ok=true;
+    for(const t of sj.topics){const x=sjTopic(t,m,null);if(!x){ok=false;break;}sc+=x;}
+    if(!ok)continue;
+    let q=Math.log10(1+(m.votes||0))*8+((m.imdb==null?6:m.imdb)-6)*5+(m.now?15:0);
+    if(P&&P.rated){try{const f=fitScore(m);if(f!=null)q+=(f-50)*.12;}catch(e){}}
+    res.push({m,r:(pinned.has(m.id)?5000:0)+sc+q,sc});}
+  res.sort((a,b)=>b.r-a.r);
+  SJC={key:sj.key,idx:SIDX,res};return res;}
+function sjWhy(m,sj){const w=[];sj.topics.forEach(t=>sjTopic(t,m,w));if(sj.dec)w.push(sj.dec+"s");if(sj.rate)w.push("Rated "+(m.mpaa||"").split(/\s|\(/)[0]);return w.join(" · ");}
+function sjSuggest(text,skip){ /* partial words -> subject chips ("wes" -> Western, "zom" -> Zombie) */
+  const qn=sn(text);if(qn.length<3)return[];const out=[];
+  for(const a in SJ_ALIAS){const t=SJ_ALIAS[a];if(a.length>qn.length&&a.startsWith(qn)&&out.indexOf(t)<0&&(!skip||skip.indexOf(t)<0))out.push(t);if(out.length>=3)break;}
+  return out;}
+/*SUBJ-END*/
 function byOf(m,text){ /* which person made this a match: {k:"Director"|"Creator"|"Cast",n:name} */
   const terms=sn(text).split(" ");const hit=n=>{const x=sn(n);return terms.every(t=>x.indexOf(t)>=0);};
   const d=m.dirs.find(hit);if(d)return{k:m.show?"Creator":"Director",n:d};const a=m.cast.find(hit);return a?{k:"Cast",n:a}:null;}
@@ -930,6 +1099,8 @@ function svBuild(){
     if(!SV.src)return[];ensureSearch();
     const pool=SV.scope==="movie"?MOV_ARR:SV.scope==="show"?(SHOW_ARR||[]):MOV_ARR.concat(SHOW_ARR||[]);
     const r=simScan(SV.src,pool);r.forEach(x=>x.m._why=x.why);return r.map(x=>x.m);}
+  if(SV.kind==="subject"&&SV.subj){let hid=0;const list=[];for(const x of subjectResults(SV.subj)){const m=x.m;if(SV.type==="movie"&&m.show)continue;if(SV.type==="show"&&!m.show)continue;if(SV.nowS&&!m.now){hid++;continue;}m._why=sjWhy(m,SV.subj);list.push(m);}
+    SV.hidden={now:hid,ni:0,w:0};SV.total=list.length;SV.known=[];return list;}
   const res=searchLib(UI.q,false);let hid=0;const list=[];
   for(const x of res){const m=x.m;if(SV.type==="movie"&&m.show)continue;if(SV.type==="show"&&!m.show)continue;if(SV.nowS&&!m.now){hid++;continue;}list.push(m);}
   SV.hidden={now:hid,ni:0,w:0};SV.total=list.length;
@@ -945,11 +1116,13 @@ function svApply(text){
   UI.q=text;const t=text.trim(),pq=parseQ(t);const was=SV.active;SV.active=true;
   if(pq){SV.kind="similar";SV.target=pq.target;const r=resolveTarget(pq.target,pq.want);SV.alts=r.alts.map(x=>x.m);
     if(r.best)setSource(r.best,pq.want);else{SV.src=null;SV.notFound=true;SV.want=pq.want;}}
-  else{SV.kind="search";SV.src=null;SV.alts=[];}
+  else{const sj=subjectFor(t);
+    if(sj){SV.kind="subject";SV.subj=sj;SV.src=null;SV.alts=[];if(sj.type){SV.type=sj.type;SV.typeAuto=true;}else if(SV.typeAuto){SV.type="all";SV.typeAuto=false;}}
+    else{SV.kind="search";SV.subj=null;SV.src=null;SV.alts=[];if(SV.typeAuto){SV.type="all";SV.typeAuto=false;}}}
   if(!was)renderTabs();
   renderMain();return !was;}
 function svExit(render){
-  const was=SV.active;SV.active=false;document.body.classList.remove("sv");UI.q="";SV.src=null;SV.known=[];const q=$("#q");if(q)q.value="";$("#gsclear").classList.add("hidden");closeDD();
+  const was=SV.active;SV.active=false;document.body.classList.remove("sv");UI.q="";SV.src=null;SV.subj=null;SV.known=[];if(SV.typeAuto){SV.type="all";SV.typeAuto=false;}const q=$("#q");if(q)q.value="";$("#gsclear").classList.add("hidden");closeDD();
   if(render&&was){renderTabs();renderMain();window.scrollTo(0,0);}}
 function svSimilarFor(x,want){ /* x: library or known title object */
   ensureSearch();setSource({m:x},want);SV.active=true;UI.q=(SV.scope==="show"?"shows":"movies")+" like "+x.title+(x.year?" ("+x.year+")":"");
@@ -970,22 +1143,29 @@ function ddRow(m,text){
 function ddHtml(){
   const v=$("#q").value,t=v.trim();
   if(!t){
-    const ex=["movies like Sicario","shows like Breaking Bad","Villeneuve","Tom Hardy","like Wind River"];
+    const ex=["war movies","westerns","r-rated horror","80s action","heist movies","movies like Sicario","shows like Breaking Bad","Villeneuve","Tom Hardy"];
     return (RECENT.length?`<div class="ddh"><span>Recent searches</span><button data-act="sv-clearrecent">Clear</button></div>`+RECENT.map(r=>`<div class="ddrec" role="option" data-act="sv-recent" data-val="${esc(r)}"><span>🕘</span><span class="t">${esc(r)}</span><button data-act="sv-rmrecent" data-val="${esc(r)}" aria-label="Remove ${esc(r)} from recent searches">✕</button></div>`).join(""):"")
       +`<div class="ddh"><span>Try</span></div><div class="ddex">${ex.map(e=>`<button data-act="sv-recent" data-val="${esc(e)}">${esc(e)}</button>`).join("")}</div>`;}
   const pq=parseQ(t);
   if(pq){const r=resolveTarget(pq.target,pq.want);const c=[r.best].concat(r.alts).filter(Boolean);
     if(!c.length)return `<div class="ddn">No title called “${esc(pq.target)}” found in the library or the IMDb index. Check the spelling.</div>`;
     return `<div class="ddh"><span>Find ${pq.want==="show"?"shows":pq.want==="movie"?"movies":"titles"} similar to…</span></div>`+c.map(x=>{const m=x.m;return ddRow(m,"").replace('data-act="sv-pick"',`data-act="sv-similar" data-want="${pq.want||""}"`);}).join("");}
+  const sjq=subjectFor(t);
+  if(sjq){const sr=subjectResults(sjq).filter(x=>sjq.type?(sjq.type==="show")===!!x.m.show:true),n=sr.length;
+    if(!n)return `<div class="ddn">No titles found for the subject “${esc(sjq.label)}”. Try a broader subject.</div>`;
+    return `<div class="ddsubj" role="option" data-act="sv-commit"><span>🏷️</span><div><b>Subject: ${esc(sjq.label)}</b><span class="small">${fmt(n)} result${n===1?"":"s"} · genre, description &amp; DNA-tag matches</span></div></div>`
+      +`<div class="ddh"><span>Top picks · ${sjq.type==="movie"?"movies":sjq.type==="show"?"shows":"movies &amp; shows"}</span></div>`+sr.slice(0,6).map(x=>ddRow(x.m,"")).join("")+`<div class="ddf" data-act="sv-commit">See all ${fmt(n)} result${n===1?"":"s"} ↵</div>`;}
+  const sgs=sjSuggest(t).map(x=>`<div class="ddsubj" role="option" data-act="sv-subj" data-val="${esc(x.q)}"><span>🏷️</span><div><b>Subject: ${esc(x.label)}</b><span class="small">Browse everything about ${esc(x.label.toLowerCase())}</span></div></div>`).join("");
   const res=searchLib(t,false),tot=res.length;
   const kn=searchKnown(t).filter(x=>x.c>=800).slice(0,3);
+  if(!tot&&!kn.length&&sgs)return sgs;
   if(!tot&&!kn.length)return `<div class="ddn">Nothing in the library matches “${esc(t)}”. It may not be streaming in the US${window.KNOWN?" (and it isn't in the embedded IMDb index of well-known titles)":""}. Try another spelling, or a director / actor name.</div>`;
   const knH=kn.length?`<div class="ddh"><span>Not in the library (known from IMDb)</span></div>`+kn.map(x=>ddRow(x.m,"")).join(""):"";
   const libH=tot?`<div class="ddh"><span>${fmt(tot)} match${tot===1?"":"es"} · movies &amp; shows</span></div>`+res.slice(0,7).map(x=>ddRow(x.m,t)).join(""):"";
-  return (tot&&res[0].c<500?knH+libH:libH+knH)
+  return sgs+(tot&&res[0].c<500?knH+libH:libH+knH)
     +(tot?`<div class="ddf" data-act="sv-commit">See all ${fmt(tot)} result${tot===1?"":"s"} ↵</div>`:"");}
 function ddRender(){const d=$("#gsdd");d.innerHTML=ddHtml();d.classList.remove("hidden");DD.open=true;DD.i=-1;$("#q").setAttribute("aria-expanded","true");}
-function ddMove(dir){const rows=[...document.querySelectorAll("#gsdd .ddr,#gsdd .ddf,#gsdd .ddrec")];if(!rows.length)return;
+function ddMove(dir){const rows=[...document.querySelectorAll("#gsdd .ddr,#gsdd .ddf,#gsdd .ddrec,#gsdd .ddsubj")];if(!rows.length)return;
   rows.forEach(r=>{r.classList.remove("act");r.removeAttribute("aria-selected");});
   let n=DD.i<0?(dir>0?0:rows.length-1):DD.i+dir;if(n<0)n=rows.length-1;if(n>=rows.length)n=0;DD.i=n;
   const r=rows[n];r.classList.add("act");r.setAttribute("aria-selected","true");r.scrollIntoView({block:"nearest"});}
@@ -1007,12 +1187,18 @@ function svHead(){
      <div class="small">${esc(srcLine(s))}</div>${note}${alts}
      <div class="row"><span class="tgl">Show</span>${tg("scope","movie","🎬 Movies",sc==="movie")}${tg("scope","show","📺 Shows",sc==="show")}${tg("scope","mix","Both",sc==="mix")}<span class="tgl" style="margin-left:6px">Filter</span>${tg("now","1","📡 Streaming now only",SV.now,"Only titles with a US subscription / free / library-card offer. Turn off to include titles that aren't streaming right now.")}${tg("hideW","1","🙈 Hide watched",SV.hideW)}</div>
      <div class="small">Ranked by shared ${s.show?"creators":"directors"} / actors / genres (rarer genres count more) / country / decade / IMDb rating / maturity rating, plus the DNA tags for the hand-tagged picks. Each card says exactly what it shares. Titles you marked Not Interested are hidden.</div></section>`;}
+  if(SV.kind==="subject"&&SV.subj){const sj=SV.subj;const kw=sj.topics.some(t=>t.S||t.W);
+    return `<section class="panel svh" id="svh"><div class="row">${back}<h2>Subject: ${esc(sj.label)}</h2></div>
+     <div class="row"><span class="tgl">Show</span>${tg("type","all","All",SV.type==="all")}${tg("type","movie","🎬 Movies",SV.type==="movie")}${tg("type","show","📺 Shows",SV.type==="show")}<span class="tgl" style="margin-left:6px">Filter</span>${tg("nowS","1","📡 Streaming now only",SV.nowS)}</div>
+     <div class="small">Subject search: matches by genre first${kw?", then by what the synopsis, DNA tags and title are about":""}. Best-rated and most-watched first; titles streaming now get a boost. Each card says why it matched.</div>
+     <div class="small">Try also: <b>westerns</b>, <b>r-rated horror</b>, <b>80s action</b>, <b>heist movies</b>, <b>zombie shows</b>, <b>true crime</b>, or <b>movies like Sicario</b>.</div></section>`;}
   const kn=SV.known.length?`<div class="svnote"><b>Not in this library</b> (no US subscription / free / library-card stream found, or below its IMDb cut-off) but known from IMDb:<div class="svk">${SV.known.map(k=>`<span><b>${esc(k.title)}</b> (${k.year||"—"}${k.show?", TV":""}${k.imdb!=null?" · ★ "+k.imdb.toFixed(1):""}) <button data-act="sv-similar" data-kid="${k.k}">🔁 Find similar streaming titles</button></span>`).join("")}</div></div>`:"";
   return `<section class="panel svh" id="svh"><div class="row">${back}<span class="small">Searching movies <b>and</b> shows (title, director / creator, actor)</span></div>
    <div class="row"><span class="tgl">Show</span>${tg("type","all","All",SV.type==="all")}${tg("type","movie","🎬 Movies",SV.type==="movie")}${tg("type","show","📺 Shows",SV.type==="show")}<span class="tgl" style="margin-left:6px">Filter</span>${tg("nowS","1","📡 Streaming now only",SV.nowS)}</div>
-   ${kn}<div class="small">Tip: type <b>movies like Sicario</b>, <b>shows like Breaking Bad</b> or tap <b>Find similar</b> on any card.</div></section>`;}
+   ${kn}<div class="small">Tip: type a subject (<b>war movies</b>, <b>westerns</b>, <b>r-rated horror</b>), <b>movies like Sicario</b>, <b>shows like Breaking Bad</b>, or tap <b>Find similar</b> on any card.</div></section>`;}
 function svEmptyHtml(){
   if(SV.kind==="similar")return SV.src?`No similar titles found with these settings. Try <b>Both</b> (movies &amp; shows)${SV.now?", turn off <b>Streaming now only</b>":""}${SV.hideW?" or turn off <b>Hide watched</b>":""}.`:"";
+  if(SV.kind==="subject"&&SV.subj)return `No titles found for the subject <b>${esc(SV.subj.label)}</b> with these settings${SV.hidden.now?` — ${fmt(SV.hidden.now)} match but aren't streaming right now (turn off <b>Streaming now only</b>)`:""}. Try <b>All</b> instead of Movies / Shows, or a broader subject.`;
   const q=esc(UI.q.trim());
   return SV.known.length?`“${q}” isn't in this library — see the note above for similar streaming titles.`
     :`Not found: nothing in the library matches “${q}”${SV.hidden.now?` — but ${fmt(SV.hidden.now)} title${SV.hidden.now===1?"":"s"} match that aren't streaming right now (turn off <b>Streaming now only</b> to see them)`:". It may not be streaming in the US, or it's below the library's IMDb cut-off"+(window.KNOWN?", and it isn't in the embedded IMDb index of well-known titles (≥ 10,000 votes)":"")+". Check the spelling, or try a director or actor name"}.`;}
@@ -1020,6 +1206,7 @@ function svResbar(){
   const n=LIST.length;
   if(SV.kind==="similar"){const hid=[];if(SV.hidden.now)hid.push(fmt(SV.hidden.now)+" not streaming");if(SV.hidden.w)hid.push(fmt(SV.hidden.w)+" watched");if(SV.hidden.ni)hid.push(fmt(SV.hidden.ni)+" not-interested");
     return `<div class="resbar"><div role="status" aria-live="polite"><b>${fmt(n)}</b> similar title${n===1?"":"s"}${SV.total>n?` <span class="small">(top ${n} of ${fmt(SV.total)})</span>`:""}${hid.length?` <span class="small">· hidden: ${hid.join(", ")}</span>`:""}</div><div class="small" id="shownInfo"></div></div>`;}
+  if(SV.kind==="subject"&&SV.subj)return `<div class="resbar"><div role="status" aria-live="polite"><b>${fmt(n)}</b> result${n===1?"":"s"} <span class="small">· Subject: ${esc(SV.subj.label)}${SV.hidden.now?` · ${fmt(SV.hidden.now)} not streaming hidden`:""}</span></div><div class="small" id="shownInfo"></div></div>`;
   return `<div class="resbar"><div role="status" aria-live="polite"><b>${fmt(n)}</b> match${n===1?"":"es"} <span class="small">for “${esc(UI.q.trim())}”${SV.hidden.now?` · ${fmt(SV.hidden.now)} not streaming hidden`:""}</span></div><div class="small" id="shownInfo"></div></div>`;}
 /* ---- wiring ---- */
 function svInput(v){
@@ -1043,7 +1230,7 @@ function svSetGsh(){const h=$("#gs").offsetHeight;document.documentElement.style
   $("#gsclear").addEventListener("click",()=>{const was=SV.active;svExit(true);q.value="";q.focus();if(!was)ddRender();});
   document.addEventListener("click",e=>{if(!e.target.closest("#gs"))closeDD();});
   document.addEventListener("keydown",e=>{if(e.key==="/"&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!/^(INPUT|TEXTAREA|SELECT)$/.test((e.target||{}).tagName||"")&&!modalId){e.preventDefault();q.focus();q.select();}});
-  const ph=()=>{q.placeholder=innerWidth<520?"Search movies & shows…":"Search movies & shows, or try “movies like Sicario”";svSetGsh();};ph();
+  const ph=()=>{q.placeholder=innerWidth<520?"Titles, actors, or “war movies”…":"Search titles, actors, or a subject like “war movies”";svSetGsh();};ph();
   window.addEventListener("resize",ph);svSetGsh();setTimeout(svSetGsh,300);
 })();
 function svAct(act,el,e){ /* returns true when handled */
@@ -1052,12 +1239,13 @@ function svAct(act,el,e){ /* returns true when handled */
     case "sv-pick":{const m=byId(el);if(!m)return true;if(m.known){svSimilarFor(m,null);return true;}$("#q").value=m.title;$("#gsclear").classList.remove("hidden");svCommit(m.title,{top:true});openModal(m.id);return true;}
     case "sv-similar":{const m=byId(el)||(modalId?BYID[modalId]:null);if(!m)return true;if(modalId)closeModal();svSimilarFor(m,el.dataset.want||null);return true;}
     case "sv-commit":svCommit($("#q").value,{top:true});return true;
+    case "sv-subj":{const t=el.dataset.val;$("#q").value=t;$("#gsclear").classList.remove("hidden");svCommit(t,{top:true});return true;}
     case "sv-recent":{const t=el.dataset.val;$("#q").value=t;$("#gsclear").classList.remove("hidden");svCommit(t,{top:true});return true;}
     case "sv-rmrecent":dropRecent(el.dataset.val);ddRender();return true;
     case "sv-clearrecent":RECENT=[];try{localStorage.removeItem(SVK);}catch(x){}ddRender();return true;
     case "sv-back":svExit(true);return true;
     case "sv-set":{const k=el.dataset.k,v=el.dataset.val;
-      if(k==="scope"){SV.scope=v;}else if(k==="type"){SV.type=v;}else if(k==="now"){SV.now=!SV.now;}else if(k==="nowS"){SV.nowS=!SV.nowS;}else if(k==="hideW"){SV.hideW=!SV.hideW;}
+      if(k==="scope"){SV.scope=v;}else if(k==="type"){SV.type=v;SV.typeAuto=false;}else if(k==="now"){SV.now=!SV.now;}else if(k==="nowS"){SV.nowS=!SV.nowS;}else if(k==="hideW"){SV.hideW=!SV.hideW;}
       renderMain();return true;}
   }
   return false;}
